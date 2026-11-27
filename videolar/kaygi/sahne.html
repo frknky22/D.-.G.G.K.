@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kaygı — 30 sn animasyon</title>
+<script src="../../.claude/skills/viral-animasyon/lib/anim.js"></script>
+</head>
+<body>
+<script>
+/*
+ * Fikir: "kaygı hakkında 30 sn animasyon"
+ *
+ * SENARYO (hook → çatışma → ters köşe → son)
+ *  1  0.0– 3.5  HOOK      Saat 03:00 zıplayarak belirir, karakter yatakta gözleri açık.
+ *  2  3.5– 7.0  SORU      Kafasından ilk düşünce balonu çıkar: "Ya yetişemezsem?"
+ *  3  7.0–10.5  FIRTINA   Balonlar 1 → 47'ye çoğalır, kaygı barı kırmızıya dolar.
+ *  4 10.5–14.5  KIRILMA   "Ya olmazsa?" ×2 … üçüncü kart döner: "Ya olursa?"  (KURAL 03)
+ *  5 14.5–18.0  TANIM     Şimdi → Yarın çizgisi; top yarına koşar, lastik gibi geri çekilir.
+ *  6 18.0–22.0  NEFES     Büyüyen/küçülen nefes halkası, kaygı barı düşer.
+ *  7 22.0–26.0  BIRAKMA   Balonlar tek tek patlar, sayaç 47 → 0.
+ *  8 26.0–28.4  SABAH     Güneş doğar, saat 07:00, karakter doğrulur ve gülümser.
+ *  9 28.4–30.0  CTA       "Kaydet" kartı.
+ */
+const { W, H, C, clamp, lerp, p: P, ease: E } = Anim;
+
+const SCENES = [
+  { ad: 'hook',     s: 0,    e: 3.5 },
+  { ad: 'soru',     s: 3.5,  e: 7 },
+  { ad: 'fırtına',  s: 7,    e: 10.5 },
+  { ad: 'kırılma',  s: 10.5, e: 14.5, kalip: true },
+  { ad: 'tanım',    s: 14.5, e: 18 },
+  { ad: 'nefes',    s: 18,   e: 22 },
+  { ad: 'bırakma',  s: 22,   e: 26 },
+  { ad: 'sabah',    s: 26,   e: 28.4 },
+  { ad: 'cta',      s: 28.4, e: 30 },
+];
+
+const CAPTIONS = [
+  { s: 0.05, e: 3.45, text: 'Gece *üç*. Yine uyuyamıyorsun.' },
+  { s: 3.5,  e: 6.95, text: 'Beynin tek bir *soru* soruyor.' },
+  { s: 7.0,  e: 10.45, text: 'Sonra bir tane daha. Sonra *kırk yedi*.' },
+  { s: 10.5, e: 14.45, text: 'Ya olmazsa? Ya olmazsa? Peki ya *olursa?*' },
+  { s: 14.5, e: 17.95, text: 'Kaygı, olmamış bir şeyi *şimdi* yaşamaktır.' },
+  { s: 18.0, e: 21.95, text: 'Yavaşça nefes al. Yavaşça *bırak*.' },
+  { s: 22.0, e: 25.95, text: 'Düşünceler gelir, *gider*. Sen kalırsın.' },
+  { s: 26.0, e: 28.35, text: 'Sabah her zaman *gelir*.' },
+  { s: 28.4, e: 30.0, text: '*Kaydet*. Gece üçte lazım olur.' },
+];
+
+// ---------- Düşünce balonları (tohumlu, her render aynı) ----------
+const WORDS = ['fatura', 'sınav', 'ya?', 'mesaj', 'iş', 'yarın', 'sağlık', 'para', 'neden?', 'geç', 'unuttum', 'ya o?'];
+const rnd = Anim.rng(7);
+const BUBBLES = [];
+for (let i = 0; i < 47; i++) {
+  let x, y, tries = 0;
+  do {
+    x = 110 + rnd() * 860;
+    y = 430 + rnd() * 560;
+    tries++;
+  } while (tries < 40 && BUBBLES.some((b) => Math.hypot(b.x - x, b.y - y) < 95));
+  BUBBLES.push({ x, y, r: 34 + rnd() * 34, w: i % 3 === 0 ? WORDS[(i / 3) % WORDS.length | 0] : '', ph: rnd() * 6.28 });
+}
+BUBBLES[0] = { x: 610, y: 700, r: 210, w: 'Ya yetişemezsem?', ph: 0, big: true };
+
+// ---------- Değerler (zamana bağlı, saf) ----------
+function thoughtCount(t) {
+  if (t < 4.1) return 0;
+  if (t < 7.2) return 1;
+  if (t < 10.2) return Math.round(lerp(1, 47, E.inOut(P(t, 7.2, 3))));
+  if (t < 22.1) return 47;
+  return Math.round(lerp(47, 0, P(t, 22.1, 3.5)));
+}
+function anxiety(t) {
+  const k = [[0, 12], [3.5, 18], [7, 35], [10.3, 96], [18, 96], [22, 42], [25.6, 8], [30, 6]];
+  for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return lerp(k[i - 1][1], k[i][1], E.inOut(P(t, k[i - 1][0], k[i][0] - k[i - 1][0])));
+  return 6;
+}
+function clock(t) {
+  if (t < 26) return `03:0${Math.min(9, Math.floor(t / 4))}`;
+  const p = E.inOut(P(t, 26, 1.4));
+  const mins = Math.round(lerp(3 * 60 + 6, 7 * 60, p));
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+}
+
+// ---------- Ortak parçalar ----------
+function hud(ctx, t) {
+  const pop = E.back(P(t, 0, 0.45));
+  Anim.card(ctx, 60, 100, 960, 150, { r: 26 });
+  const col = (x, label) => Anim.text(ctx, label, x, 140, { size: 22, weight: 700, color: C.mute, align: 'left', spacing: 3 });
+  col(100, 'SAAT');
+  col(400, 'DÜŞÜNCE');
+  col(690, 'KAYGI');
+  Anim.at(ctx, 100, 200, lerp(0.6, 1, pop), 0, () => {
+    Anim.text(ctx, clock(t), 0, 0, { size: 52, font: Anim.MONO, weight: 700, align: 'left', color: t < 26 ? C.yellow : C.green });
+  });
+  const n = thoughtCount(t);
+  Anim.text(ctx, String(n).padStart(2, '0'), 400, 200, { size: 52, font: Anim.MONO, align: 'left', color: n > 20 ? C.red : C.text });
+  const a = anxiety(t) / 100;
+  Anim.rrect(ctx, 690, 186, 290, 28, 14);
+  ctx.fillStyle = '#26222a';
+  ctx.fill();
+  Anim.rrect(ctx, 690, 186, Math.max(28, 290 * a), 28, 14);
+  ctx.fillStyle = a > 0.7 ? C.red : a > 0.35 ? C.yellow : C.green;
+  ctx.fill();
+}
+
+function room(ctx, t, dawn = 0) {
+  // pencere
+  const wx = 640, wy = 430, ww = 300, wh = 360;
+  Anim.rrect(ctx, wx, wy, ww, wh, 14);
+  const sky = ctx.createLinearGradient(0, wy, 0, wy + wh);
+  sky.addColorStop(0, `rgb(${lerp(14, 70, dawn)},${lerp(16, 90, dawn)},${lerp(40, 170, dawn)})`);
+  sky.addColorStop(1, `rgb(${lerp(24, 245, dawn)},${lerp(22, 160, dawn)},${lerp(50, 110, dawn)})`);
+  ctx.fillStyle = sky;
+  ctx.fill();
+  ctx.save();
+  Anim.rrect(ctx, wx, wy, ww, wh, 14);
+  ctx.clip();
+  // ay / güneş
+  if (dawn < 0.5) {
+    ctx.globalAlpha = 1 - dawn * 2;
+    ctx.fillStyle = '#f3ead2';
+    ctx.beginPath();
+    ctx.arc(wx + 200, wy + 100 + Math.sin(t * 0.6) * 4, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = sky;
+    ctx.beginPath();
+    ctx.arc(wx + 218, wy + 88 + Math.sin(t * 0.6) * 4, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 9; i++) {
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + i * 1.7));
+      ctx.fillStyle = `rgba(255,255,255,${tw * (1 - dawn * 2)})`;
+      ctx.fillRect(wx + 20 + ((i * 97) % 260), wy + 30 + ((i * 53) % 250), 4, 4);
+    }
+  } else {
+    const sy = lerp(wy + wh + 60, wy + 150, E.out((dawn - 0.5) * 2));
+    const g = ctx.createRadialGradient(wx + ww / 2, sy, 10, wx + ww / 2, sy, 200);
+    g.addColorStop(0, 'rgba(255,220,140,1)');
+    g.addColorStop(0.3, 'rgba(255,170,80,.9)');
+    g.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(wx, wy, ww, wh);
+  }
+  ctx.restore();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#3a3340';
+  Anim.rrect(ctx, wx, wy, ww, wh, 14);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(wx + ww / 2, wy);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.moveTo(wx, wy + wh / 2);
+  ctx.lineTo(wx + ww, wy + wh / 2);
+  ctx.stroke();
+  // yatak
+  Anim.rrect(ctx, 150, 1090, 800, 120, 24);
+  ctx.fillStyle = '#2b2531';
+  ctx.fill();
+  Anim.rrect(ctx, 150, 1180, 800, 30, 12);
+  ctx.fillStyle = '#211c26';
+  ctx.fill();
+  ctx.fillStyle = '#3d3545';
+  ctx.fillRect(160, 1210, 26, 80);
+  ctx.fillRect(914, 1210, 26, 80);
+  // yastık
+  Anim.rrect(ctx, 190, 1030, 200, 70, 30);
+  ctx.fillStyle = '#e9e1d6';
+  ctx.fill();
+}
+
+function person(ctx, t, o = {}) {
+  const sit = o.sit ?? 0;
+  const blink = (t % 2.6) > 2.45;
+  const breathe = Math.sin(t * 2.2) * 0.015;
+  const rot = lerp(-Math.PI / 2, -0.08, E.inOut(sit));
+  const leg = lerp(0, Math.PI / 2, E.inOut(sit));
+  Anim.stick(ctx, {
+    x: 560, y: 1075, s: 1 + breathe,
+    rot,
+    legs: [leg - 0.05, leg + 0.05],
+    arms: o.arms ?? [lerp(0.15, 0.5, sit), lerp(0.15, 0.9, sit)],
+    eyes: blink ? 'closed' : (o.eyes ?? 'open'),
+    mouth: o.mouth ?? 'flat',
+  });
+  // battaniye
+  if (sit < 0.6) {
+    ctx.save();
+    ctx.globalAlpha = 1 - sit / 0.6;
+    Anim.rrect(ctx, 520, 1045 + Math.sin(t * 2.2) * 3, 420, 70, 26);
+    ctx.fillStyle = '#5a4a7a';
+    ctx.fill();
+    ctx.restore();
+  }
+}
+const HEAD = { x: 560 - 175, y: 1075 }; // yatarken kafa merkezi
+
+function bubble(ctx, b, t, scale, alpha) {
+  if (scale <= 0.01 || alpha <= 0.01) return;
+  const fx = b.x + Math.sin(t * 1.3 + b.ph) * 8;
+  const fy = b.y + Math.cos(t * 1.1 + b.ph) * 8;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(fx, fy);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = b.big ? '#f4efe9' : 'rgba(244,239,233,.12)';
+  ctx.strokeStyle = b.big ? '#f4efe9' : 'rgba(244,239,233,.55)';
+  ctx.lineWidth = 3;
+  const r = b.r;
+  ctx.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    ctx.moveTo(Math.cos(a) * r * 0.55 + r * 0.38, Math.sin(a) * r * 0.42);
+    ctx.arc(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.42, r * 0.38, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.ellipse(0, 0, r * 0.75, r * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (b.w) Anim.text(ctx, b.w, 0, 2, { size: b.big ? 40 : 20, weight: 800, color: b.big ? C.bg : C.text });
+  ctx.restore();
+  if (b.big) {
+    // kafaya giden küçük daireler
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#f4efe9';
+    for (let i = 1; i <= 3; i++) {
+      const q = i / 4;
+      ctx.beginPath();
+      ctx.arc(lerp(HEAD.x + 40, fx - 80, q), lerp(HEAD.y - 70, fy + 90, q), 8 + i * 5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ---------- Sahneler ----------
+function sHook(ctx, t) {
+  room(ctx, t);
+  person(ctx, t, { eyes: 'wide', mouth: 'flat' });
+  // büyük saat zıplar (KURAL 01: ilk 0,5 sn'de tek hareket)
+  const p = P(t, 0, 0.5);
+  const s = E.elastic(p);
+  const fade = 1 - P(t, 2.9, 0.5);
+  Anim.at(ctx, 360, 640, s * 1, 0, () => {
+    ctx.globalAlpha = fade;
+    Anim.card(ctx, -200, -95, 400, 190, { fill: '#120f14', stroke: '#3a3340', r: 30 });
+    const on = Math.floor(t * 2) % 2 === 0 || t < 0.6;
+    Anim.text(ctx, on ? '03:00' : '03 00', 0, 6, { size: 110, font: Anim.MONO, color: C.red });
+  });
+}
+
+function sSoru(ctx, t) {
+  room(ctx, t);
+  person(ctx, t, { eyes: 'wide', mouth: 'worry' });
+  const p = E.back(P(t, 3.6, 0.6));
+  bubble(ctx, BUBBLES[0], t, p * (1 + Math.sin(t * 3) * 0.02), 1);
+}
+
+function sFirtina(ctx, t) {
+  const shake = P(t, 8.5, 2) * 6;
+  ctx.save();
+  ctx.translate(Math.sin(t * 47) * shake, Math.cos(t * 39) * shake);
+  room(ctx, t);
+  person(ctx, t, { eyes: 'wide', mouth: 'o' });
+  const n = thoughtCount(t);
+  for (let i = 1; i < BUBBLES.length; i++) {
+    const born = 7.2 + (i / 47) * 2.8 * 0.9;
+    const s = E.back(P(t, born, 0.3));
+    bubble(ctx, BUBBLES[i], t, i < n ? s : 0, 1);
+  }
+  const big = 1 - P(t, 7.0, 0.5);
+  bubble(ctx, BUBBLES[0], t, lerp(0.45, 1, big), clamp(0.35 + big));
+  ctx.restore();
+  // kırmızı kenar parıltısı
+  const v = P(t, 8, 2.4) * 0.5;
+  const g = ctx.createRadialGradient(W / 2, H / 2, 500, W / 2, H / 2, 1200);
+  g.addColorStop(0, 'rgba(255,60,60,0)');
+  g.addColorStop(1, `rgba(255,60,60,${v})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function sKirilma(ctx, t) {
+  Anim.text(ctx, 'KURAL: kalıp kur, boz', W / 2, 400, { size: 24, color: C.mute, spacing: 4, alpha: P(t, 10.6, 0.4) });
+  const labels = ['Ya olmazsa?', 'Ya olmazsa?', 'Ya olmazsa?'];
+  for (let i = 0; i < 3; i++) {
+    const st = 10.6 + i * 1.05;
+    const pin = E.out(P(t, st, 0.45));
+    if (pin <= 0) continue;
+    const y = 560 + i * 250;
+    const x = lerp(W + 200, 140, pin);
+    let sx = 1, text = labels[i], color = C.red, stroke = C.cardLine, dim = 1;
+    if (i === 2) {
+      const f = P(t, 13.15, 0.5);
+      sx = Math.abs(Math.cos(Math.PI * f));
+      if (f > 0.5) { text = 'Ya olursa?'; color = C.green; stroke = C.green; }
+    } else {
+      dim = 1 - P(t, 13.4, 0.4) * 0.65;
+    }
+    ctx.save();
+    ctx.globalAlpha = dim;
+    ctx.translate(x + 400, y + 90);
+    ctx.scale(Math.max(0.02, sx), 1);
+    Anim.card(ctx, -400, -90, 800, 180, { stroke, lw: i === 2 && t > 13.4 ? 4 : 2 });
+    Anim.text(ctx, `${i + 1}`, -330, 0, { size: 40, font: Anim.MONO, color: C.mute });
+    Anim.text(ctx, text, 30, 0, { size: 74, weight: 800, color });
+    ctx.restore();
+  }
+}
+
+function sTanim(ctx, t) {
+  Anim.text(ctx, 'Kaygı nedir?', W / 2, 520, { size: 64, weight: 800, alpha: E.out(P(t, 14.5, 0.4)) });
+  const y = 900, x0 = 170, x1 = 910;
+  const draw = E.out(P(t, 14.55, 0.6));
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#3a3340';
+  ctx.beginPath();
+  ctx.moveTo(x0, y);
+  ctx.lineTo(lerp(x0, x1, draw), y);
+  ctx.stroke();
+  for (const [x, lab, c] of [[x0, 'ŞİMDİ', C.green], [x1, 'YARIN', C.mute]]) {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(x, y, 16 * draw, 0, Math.PI * 2);
+    ctx.fill();
+    Anim.text(ctx, lab, x, y + 70, { size: 30, color: c, spacing: 3, alpha: draw });
+  }
+  // top: yarına koşar, sonra lastik gibi geri
+  const go = E.inOut(P(t, 15.0, 1.0));
+  const back = E.elastic(P(t, 16.5, 1.2));
+  const bx = lerp(lerp(x0, x1, go), x0, back);
+  const by = y - 120 - Math.sin(go * Math.PI) * 120 * (1 - back);
+  // lastik
+  ctx.strokeStyle = 'rgba(255,90,90,.6)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([12, 12]);
+  ctx.beginPath();
+  ctx.moveTo(x0, y);
+  ctx.quadraticCurveTo((x0 + bx) / 2, by + 60, bx, by);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = go > 0.5 && back < 0.5 ? C.red : C.accent;
+  ctx.beginPath();
+  ctx.arc(bx, by, 44, 0, Math.PI * 2);
+  ctx.fill();
+  Anim.text(ctx, 'sen', bx, by + 2, { size: 26, color: C.bg, weight: 800 });
+}
+
+function sNefes(ctx, t) {
+  const inhale = E.inOut(P(t, 18.1, 1.9));
+  const exhale = E.inOut(P(t, 20.0, 1.9));
+  const r = lerp(150, 340, inhale - exhale);
+  const cx = W / 2, cy = 880;
+  for (let i = 3; i >= 1; i--) {
+    ctx.fillStyle = `rgba(124,92,255,${0.06 * i})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + i * 38 + Math.sin(t * 3 + i) * 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const g = ctx.createRadialGradient(cx, cy - r * 0.3, 10, cx, cy, r);
+  g.addColorStop(0, t < 20 ? '#9d86ff' : '#6fe39a');
+  g.addColorStop(1, t < 20 ? '#4b33c7' : '#2c9c5a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  const label = t < 20 ? 'nefes al' : 'bırak';
+  const local = t < 20 ? t - 18 : t - 20;
+  Anim.text(ctx, label, cx, cy - 20, { size: 64, weight: 800 });
+  Anim.text(ctx, String(Math.max(1, 2 - Math.floor(local))), cx, cy + 50, { size: 40, font: Anim.MONO, color: 'rgba(255,255,255,.75)' });
+}
+
+function sBirakma(ctx, t) {
+  room(ctx, t, P(t, 22, 4) * 0.15);
+  person(ctx, t, { eyes: t > 24.5 ? 'closed' : 'open', mouth: t > 24 ? 'smile' : 'flat' });
+  for (let i = 1; i < BUBBLES.length; i++) {
+    const pop = 22.1 + ((BUBBLES.length - i) / 47) * 3.4;
+    const b = BUBBLES[i];
+    if (t < pop) bubble(ctx, b, t, 1 + Math.sin((t - pop) * 30) * 0.03 * P(t, pop - 0.3, 0.3), 1);
+    else {
+      const q = P(t, pop, 0.35);
+      if (q < 1) {
+        ctx.strokeStyle = `rgba(244,239,233,${1 - q})`;
+        ctx.lineWidth = 4 * (1 - q);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * (0.6 + q * 0.9), 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + b.ph;
+          ctx.fillStyle = `rgba(244,239,233,${1 - q})`;
+          ctx.fillRect(b.x + Math.cos(a) * b.r * (0.8 + q), b.y + Math.sin(a) * b.r * (0.8 + q), 6, 6);
+        }
+      }
+    }
+  }
+}
+
+function sSabah(ctx, t) {
+  const dawn = E.inOut(P(t, 26, 1.6));
+  room(ctx, t, 0.15 + dawn * 0.85);
+  person(ctx, t, { sit: P(t, 26.6, 1.1), mouth: 'smile', eyes: 'open' });
+  // ışık huzmesi
+  ctx.save();
+  ctx.globalAlpha = dawn * 0.25;
+  const g = ctx.createLinearGradient(790, 600, 500, 1200);
+  g.addColorStop(0, 'rgba(255,200,120,1)');
+  g.addColorStop(1, 'rgba(255,200,120,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(640, 790);
+  ctx.lineTo(940, 790);
+  ctx.lineTo(760, 1240);
+  ctx.lineTo(220, 1240);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function sCta(ctx, t) {
+  sSabah(ctx, t);
+  const p = E.back(P(t, 28.45, 0.5));
+  ctx.fillStyle = `rgba(0,0,0,${0.55 * P(t, 28.4, 0.4)})`;
+  ctx.fillRect(0, 0, W, H);
+  Anim.at(ctx, W / 2, 860, lerp(0.7, 1, p), 0, () => {
+    ctx.globalAlpha = clamp(p);
+    Anim.card(ctx, -380, -170, 760, 340, { r: 36 });
+    Anim.text(ctx, 'gece 03:00 kiti', 0, -95, { size: 26, color: C.mute, spacing: 4 });
+    Anim.text(ctx, '1. Nefes al  2. Bırak', 0, -20, { size: 50, weight: 800 });
+    Anim.text(ctx, '3. Sabahı bekle', 0, 45, { size: 50, weight: 800 });
+    const pulse = 1 + Math.sin(t * 8) * 0.03;
+    Anim.at(ctx, 0, 125, pulse, 0, () => {
+      Anim.rrect(ctx, -170, -36, 340, 72, 36);
+      ctx.fillStyle = C.accent;
+      ctx.fill();
+      Anim.text(ctx, 'Kaydet ↓', 0, 2, { size: 34, weight: 800 });
+    });
+  });
+}
+
+const DRAW = { hook: sHook, soru: sSoru, 'fırtına': sFirtina, 'kırılma': sKirilma, 'tanım': sTanim, nefes: sNefes, 'bırakma': sBirakma, sabah: sSabah, cta: sCta };
+
+Anim.run({
+  duration: 30,
+  scenes: SCENES,
+  captions: CAPTIONS,
+  handle: '@kanalin',
+  draw(ctx, t) {
+    const sc = SCENES.find((s) => t >= s.s && t < s.e) || SCENES[SCENES.length - 1];
+    Anim.bg(ctx, t, { warm: sc.ad === 'sabah' || sc.ad === 'cta' ? 1.6 : 1 });
+    // her sahne geçişinde hafif kamera zoom'u (durağanlığı kırar)
+    const z = 1 + 0.04 * P(t, sc.s, sc.e - sc.s);
+    ctx.save();
+    ctx.translate(W / 2, 1000);
+    ctx.scale(z, z);
+    ctx.translate(-W / 2, -1000);
+    DRAW[sc.ad](ctx, t);
+    ctx.restore();
+    hud(ctx, t);
+    // sahne geçiş flaşı
+    const fl = 1 - P(t, sc.s, 0.18);
+    if (sc.s > 0 && fl > 0) {
+      ctx.fillStyle = `rgba(11,10,12,${fl * 0.8})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  },
+});
+</script>
+</body>
+</html>

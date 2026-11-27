@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Yeni animasyon</title>
+<!-- videolar/<ad>/sahne.html konumuna kopyalandığında bu yol doğrudur -->
+<script src="../../.claude/skills/viral-animasyon/lib/anim.js"></script>
+</head>
+<body>
+<script>
+/*
+ * Fikir: "..."
+ * SENARYO
+ *  1 0.0–3.5  HOOK     ...
+ *  2 3.5–7.0  ÇATIŞMA  ...
+ *  3 7.0–11.0 KIRILMA  ... (KURAL 03: iki kez kur, üçüncüde boz)
+ *  4 11.0–15.0 SON/CTA ...
+ */
+const { W, H, C, lerp, p: P, ease: E } = Anim;
+
+const SCENES = [
+  { ad: 'hook',    s: 0,  e: 3.5 },
+  { ad: 'catisma', s: 3.5, e: 7 },
+  { ad: 'kirilma', s: 7,  e: 11, kalip: true },
+  { ad: 'cta',     s: 11, e: 15 },
+];
+
+const CAPTIONS = [
+  { s: 0.05, e: 3.45, text: 'İlk cümle *vurgu* ile.' },
+  { s: 3.5,  e: 6.95, text: 'Çatışma cümlesi.' },
+  { s: 7.0,  e: 10.95, text: 'Bir, bir, peki ya *üç?*' },
+  { s: 11.0, e: 15.0, text: '*Kaydet* ve takip et.' },
+];
+
+const DRAW = {
+  hook(ctx, t) {
+    // KURAL 01: ilk 0,5 sn'de hareket
+    const s = E.elastic(P(t, 0, 0.5));
+    Anim.at(ctx, W / 2, 800, s, 0, () => Anim.text(ctx, 'HOOK', 0, 0, { size: 140, color: C.accent }));
+  },
+  catisma(ctx, t) {
+    Anim.stick(ctx, { x: W / 2, y: 1150, s: 1.4, arms: [0.4 + Math.sin(t * 6) * 0.3, 0.4], mouth: 'worry' });
+  },
+  kirilma(ctx, t) {
+    for (let i = 0; i < 3; i++) {
+      const pin = E.out(P(t, 7.1 + i * 1.1, 0.4));
+      const broken = i === 2 && t > 9.6;
+      Anim.card(ctx, lerp(W, 140, pin), 560 + i * 240, 800, 180, { stroke: broken ? C.green : undefined });
+      Anim.text(ctx, broken ? 'Sürpriz!' : 'Aynı', lerp(W, 140, pin) + 400, 650 + i * 240, { size: 70, color: broken ? C.green : C.text });
+    }
+  },
+  cta(ctx, t) {
+    const p = E.back(P(t, 11, 0.5));
+    Anim.at(ctx, W / 2, 860, lerp(0.7, 1, p), 0, () => {
+      Anim.card(ctx, -360, -140, 720, 280);
+      Anim.text(ctx, 'Kaydet ↓', 0, 0, { size: 70 });
+    });
+  },
+};
+
+Anim.run({
+  duration: 15,
+  scenes: SCENES,
+  captions: CAPTIONS,
+  handle: '@kanalin',
+  draw(ctx, t) {
+    const sc = SCENES.find((s) => t >= s.s && t < s.e) || SCENES[SCENES.length - 1];
+    Anim.bg(ctx, t);
+    const z = 1 + 0.04 * P(t, sc.s, sc.e - sc.s); // KURAL 02: sahne içinde sürekli hafif hareket
+    ctx.save();
+    ctx.translate(W / 2, 1000); ctx.scale(z, z); ctx.translate(-W / 2, -1000);
+    DRAW[sc.ad](ctx, t);
+    ctx.restore();
+  },
+});
+</script>
+</body>
+</html>
